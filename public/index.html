@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local GPU File Chat</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #333; }
+        h1 { text-align: center; color: #2c3e50; }
+        #chat-container { border: 1px solid #ddd; height: 500px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        #chat-box { flex-grow: 1; overflow-y: auto; padding: 20px; background: #f9f9f9; display: flex; flex-direction: column; gap: 12px; }
+        .message { padding: 12px 18px; border-radius: 18px; max-width: 80%; line-height: 1.5; font-size: 15px; }
+        .user { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .bot { background: #e9ecef; color: #333; align-self: flex-start; border-bottom-left-radius: 4px; }
+        .controls { padding: 15px; background: #fff; border-top: 1px solid #ddd; display: flex; gap: 10px; }
+        input[type="text"] { flex-grow: 1; padding: 12px; border: 1px solid #ccc; border-radius: 25px; outline: none; transition: border 0.2s; }
+        input[type="text"]:focus { border-color: #007bff; }
+        button { padding: 10px 24px; background: #007bff; color: white; border: none; border-radius: 25px; cursor: pointer; font-weight: bold; transition: background 0.2s; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: default; }
+        
+        #file-area { background: #f1f3f4; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 2px dashed #ccc; text-align: center; transition: background 0.2s; }
+        #file-area:hover { background: #e8eaed; border-color: #999; }
+        #status { margin-top: 10px; font-weight: 500; font-size: 0.9em; min-height: 1.2em; }
+        .success { color: green; } .error { color: red; } .loading { color: #007bff; }
+        
+        /* Structured output styling */
+        .bot-meta { background: #d1ecf1; color: #0c5460; align-self: flex-start; border-bottom-left-radius: 4px; font-size: 13px; padding: 8px 14px; margin-top: -8px; }
+        
+        /* Invoice display styling */
+        .invoice-container { background: white; border-radius: 8px; padding: 20px; margin: 10px 0; border: 1px solid #dee2e6; }
+        .invoice-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 2px solid #dee2e6; }
+        .platform-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; text-transform: uppercase; }
+        .platform-zepto { background: #e91e63; color: white; }
+        .platform-swiggy { background: #fc8019; color: white; }
+        .platform-blinkit { background: #f8cb46; color: #333; }
+        .platform-other { background: #6c757d; color: white; }
+        .invoice-meta { font-size: 13px; color: #6c757d; }
+        .invoice-total { font-size: 24px; font-weight: bold; color: #28a745; text-align: right; }
+        .items-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .items-table th { background: #f8f9fa; padding: 10px; text-align: left; border-bottom: 2px solid #dee2e6; font-weight: 600; }
+        .items-table td { padding: 10px; border-bottom: 1px solid #dee2e6; }
+        .items-table tr:hover { background: #f8f9fa; }
+        .category-tag { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; color: white; }
+    </style>
+</head>
+<body>
+
+    <h1>Chat with Files (Local GPU)</h1>
+
+    <div id="file-area">
+        <input type="file" id="fileInput" accept=".pdf,image/*">
+        <button onclick="uploadFile()">Process File</button>
+        <div id="status">Select a PDF or Image to begin.</div>
+    </div>
+
+    <div id="chat-container">
+        <div id="chat-box"></div>
+        <div class="controls">
+            <input type="text" id="userInput" placeholder="Ask about the file..." onkeypress="handleEnter(event)">
+            <button onclick="sendMessage()" id="sendBtn">Send</button>
+        </div>
+    </div>
+
+    <script>
+        let currentFileId = null;
+        let isImageMode = false;
+        let storedBase64 = null; 
+
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            console.log('File input element:', fileInput);
+            console.log('File input files:', fileInput.files);
+            console.log('Files length:', fileInput.files.length);
+            
+            const file = fileInput.files[0];
+            console.log('Selected file:', file);
+            
+            const statusEl = document.getElementById('status');
+            
+            if (!file || !fileInput.files.length) {
+                console.error('No file selected - file:', file, 'files.length:', fileInput.files.length);
+                statusEl.innerText = "Please select a file first.";
+                statusEl.className = "error";
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            statusEl.innerText = "Processing file on server...";
+            statusEl.className = "loading";
+
+            try {
+                const res = await fetch('/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                
+                if (data.success) {
+                    currentFileId = data.fileId;
+                    console.log('✅ File uploaded successfully! currentFileId:', currentFileId);
+                    console.log('File type:', data.fileType);
+                    
+                    isImageMode = (data.fileType === 'image');
+                    storedBase64 = data.imageBase64; 
+                    
+                    statusEl.innerText = isImageMode 
+                        ? "Image loaded! The model can now 'see' it." 
+                        : "PDF Parsed! Text added to model context.";
+                    statusEl.className = "success";
+                    
+                    document.getElementById('chat-box').innerHTML = ''; // Clear previous chat
+                } else {
+                    console.error('❌ Upload response was not successful:', data);
+                }
+            } catch (err) {
+                console.error(err);
+                statusEl.innerText = "Upload failed. Check server console.";
+                statusEl.className = "error";
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('userInput');
+            const btn = document.getElementById('sendBtn');
+            const text = input.value.trim();
+            
+            console.log('sendMessage called - text:', text, 'currentFileId:', currentFileId);
+            
+            if (!text) return;
+            if (!currentFileId) {
+                console.error('❌ No currentFileId set! User must upload a file first.');
+                return alert("Please upload a file first.");
+            }
+
+            addMessage(text, 'user');
+            input.value = '';
+            btn.disabled = true;
+            
+            const loadingMsg = addMessage("Thinking...", 'bot');
+
+            try {
+                const payload = { 
+                    message: text, 
+                    fileId: currentFileId,
+                    isImage: isImageMode,
+                    // Optimization: Send base64 only if needed. 
+                    // For stateless APIs, we usually need to send it every time or store it in history server-side.
+                    // Our server history handles the previous turns, but vision usually needs the image in the current message if it's new.
+                    imageBase64: isImageMode ? storedBase64 : null 
+                };
+
+                const res = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+                
+                loadingMsg.remove();
+                btn.disabled = false;
+                
+                if (data.error) {
+                    addMessage("Error: " + data.error, 'bot');
+                } else if (data.invoice) {
+                    // Display invoice data
+                    displayInvoice(data.invoice);
+                } else {
+                    addMessage("No data received", 'bot');
+                }
+
+                // Clear base64 after first send so we don't spam bandwidth? 
+                // In this simple demo, we keep sending it if the server logic requires it, 
+                // but our server stores history, so subsequent text-only turns usually work fine 
+                // depending on how the specific Local VLM handles history.
+                if (isImageMode) storedBase64 = null; 
+
+            } catch (err) {
+                loadingMsg.innerText = "Error connecting to local model.";
+                btn.disabled = false;
+            }
+        }
+
+        function addMessage(text, sender) {
+            const box = document.getElementById('chat-box');
+            const div = document.createElement('div');
+            div.className = `message ${sender}`;
+            
+            // Basic formatting for bold text
+            const formatted = text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+            div.innerHTML = formatted;
+            
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+            return div;
+        }
+        
+        // Generate consistent color for category names
+        function getCategoryColor(category) {
+            // Predefined colors for common categories
+            const colorMap = {
+                'Staples': '#ff9800',
+                'Vegetables': '#4caf50',
+                'Dairy': '#2196f3',
+                'Fruits': '#e91e63',
+                'Beverages': '#9c27b0',
+                'Snacks': '#ff5722',
+                'Personal Care': '#00bcd4',
+                'Meat & Seafood': '#f44336',
+                'Bakery & Ready': '#ffc107',
+                'Spices & Seasoning': '#795548',
+                'Tobacco': '#607d8b',
+                'Other': '#9e9e9e'
+            };
+            
+            // Return predefined color if available
+            if (colorMap[category]) {
+                return colorMap[category];
+            }
+            
+            // Generate color from category string for unknown categories
+            let hash = 0;
+            for (let i = 0; i < category.length; i++) {
+                hash = category.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            
+            // Convert to hex color (vibrant colors)
+            const hue = hash % 360;
+            return `hsl(${hue}, 65%, 45%)`;
+        }
+        
+        function displayInvoice(invoice) {
+            console.log('📄 Invoice Data:', invoice);
+            
+            const box = document.getElementById('chat-box');
+            const container = document.createElement('div');
+            container.className = 'invoice-container';
+            
+            // Determine platform class
+            const platformLower = invoice.platform.toLowerCase();
+            let platformClass = 'platform-other';
+            if (platformLower.includes('zepto')) platformClass = 'platform-zepto';
+            else if (platformLower.includes('swiggy')) platformClass = 'platform-swiggy';
+            else if (platformLower.includes('blinkit')) platformClass = 'platform-blinkit';
+            
+            // Format date - handle both ISO and DD-MM-YYYY formats
+            let formattedDate = 'Date not available';
+            try {
+                let dateObj;
+                // Check if date is in DD-MM-YYYY format
+                if (invoice.date_ordered.includes('-') && invoice.date_ordered.split('-')[0].length <= 2) {
+                    const parts = invoice.date_ordered.split('-');
+                    // Convert DD-MM-YYYY to YYYY-MM-DD for proper parsing
+                    dateObj = new Date(`${parts[2]}-${parts[1]}-${parts[0]}`);
+                } else {
+                    dateObj = new Date(invoice.date_ordered);
+                }
+                
+                if (!isNaN(dateObj.getTime())) {
+                    formattedDate = dateObj.toLocaleDateString('en-IN', { 
+                        year: 'numeric', 
+                        month: 'long', 
+                        day: 'numeric'
+                    });
+                }
+            } catch (e) {
+                console.error('Date parsing error:', e);
+            }
+            
+            // Build invoice HTML
+            let html = `
+                <div class="invoice-header">
+                    <div>
+                        <span class="platform-badge ${platformClass}">${invoice.platform}</span>
+                        <div class="invoice-meta" style="margin-top: 8px;">📅 ${formattedDate}</div>
+                    </div>
+                    <div class="invoice-total">₹${invoice.total_amount.toFixed(2)}</div>
+                </div>
+            `;
+            
+            // Items table
+            if (invoice.items && invoice.items.length > 0) {
+                html += `
+                    <table class="items-table">
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th style="text-align: center;">Category</th>
+                                <th style="text-align: right;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                invoice.items.forEach(item => {
+                    const categoryColor = getCategoryColor(item.category);
+                    html += `
+                        <tr>
+                            <td>${item.name}</td>
+                            <td style=\"text-align: center;\">
+                                <span class=\"category-tag\" style=\"background-color: ${categoryColor};\">${item.category}</span>
+                            </td>
+                            <td style=\"text-align: right;\">\u20b9${item.amount.toFixed(2)}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += `
+                        </tbody>
+                    </table>
+                `;
+            }
+            
+            container.innerHTML = html;
+            box.appendChild(container);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
+    </script>
+</body>
+</html>
