@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order History</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #333; }
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 30px; }
+        .nav-link { display: block; margin-bottom: 20px; color: #007bff; text-decoration: none; font-weight: 500; }
+        .nav-link:hover { text-decoration: underline; }
+        
+        table { width: 100%; border-collapse: collapse; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #dee2e6; }
+        th { background-color: #f8f9fa; font-weight: 600; color: #495057; }
+        tr:hover { background-color: #f8f9fa; }
+        
+        .platform-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-weight: bold; font-size: 12px; text-transform: uppercase; color: white; }
+        .platform-zepto { background: #e91e63; }
+        .platform-swiggy { background: #fc8019; }
+        .platform-blinkit { background: #f8cb46; color: #333; }
+        .platform-other { background: #6c757d; }
+        
+        .amount { font-weight: bold; color: #28a745; }
+        .date { color: #6c757d; font-size: 0.9em; }
+        .items-summary { font-size: 0.9em; color: #555; max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        
+        .loading { text-align: center; padding: 40px; color: #6c757d; }
+        .error { text-align: center; padding: 40px; color: #dc3545; }
+    </style>
+</head>
+<body>
+
+    <a href="/" class="nav-link">← Back to Chat</a>
+    <h1>Order History</h1>
+
+    <div id="orders-container">
+        <div class="loading">Loading orders...</div>
+    </div>
+
+    <script>
+        async function fetchOrders() {
+            const container = document.getElementById('orders-container');
+            try {
+                const res = await fetch('/orders');
+                const orders = await res.json();
+                
+                if (orders.length === 0) {
+                    container.innerHTML = '<div class="loading">No orders found.</div>';
+                    return;
+                }
+                
+                let html = `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Order ID</th>
+                                <th>Platform</th>
+                                <th>Items</th>
+                                <th>Total Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                orders.forEach(order => {
+                    const platformLower = order.platform.toLowerCase();
+                    let platformClass = 'platform-other';
+                    if (platformLower.includes('zepto')) platformClass = 'platform-zepto';
+                    else if (platformLower.includes('swiggy')) platformClass = 'platform-swiggy';
+                    else if (platformLower.includes('blinkit')) platformClass = 'platform-blinkit';
+                    
+                    let formattedDate = order.date_ordered;
+                    try {
+                        let dateObj;
+                        if (order.date_ordered.includes('-') && order.date_ordered.split('-')[0].length <= 2) {
+                            const parts = order.date_ordered.split('-');
+                            dateObj = new Date(`${parts[2]}-${parts[1]}-${parts[0]}`);
+                        } else {
+                            dateObj = new Date(order.date_ordered);
+                        }
+                        if (!isNaN(dateObj.getTime())) {
+                            formattedDate = dateObj.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+                        }
+                    } catch (e) {}
+                    
+                    const itemsSummary = order.items.map(i => i.name).join(', ');
+                    
+                    html += `
+                        <tr>
+                            <td class="date">${formattedDate}</td>
+                            <td>${order.order_id || '-'}</td>
+                            <td><span class="platform-badge ${platformClass}">${order.platform}</span></td>
+                            <td class="items-summary" title="${itemsSummary}">${itemsSummary}</td>
+                            <td class="amount">₹${order.total_amount.toFixed(2)}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += `</tbody></table>`;
+                container.innerHTML = html;
+                
+            } catch (err) {
+                console.error(err);
+                container.innerHTML = '<div class="error">Failed to load orders.</div>';
+            }
+        }
+        
+        // Load orders on page load
+        fetchOrders();
+    </script>
+</body>
+</html>

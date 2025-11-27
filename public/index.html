@@ -21,10 +21,13 @@
         
         #file-area { background: #f1f3f4; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 2px dashed #ccc; text-align: center; transition: background 0.2s; }
         #file-area:hover { background: #e8eaed; border-color: #999; }
-        #status { margin-top: 10px; font-weight: 500; font-size: 0.9em; min-height: 1.2em; }
+        #status { margin-top: 10px; font-weight: 500; font-size: 0.9em; min-height: 1.2em; text-align: center; }
         .success { color: green; } .error { color: red; } .loading { color: #007bff; }
         
-        /* Structured output styling */
+        /* Chat controls styling */
+        .controls { padding: 15px; background: #fff; border-top: 1px solid #ddd; display: flex; gap: 10px; align-items: center; }
+        .attach-btn { background: #6c757d; padding: 10px 15px; border-radius: 50%; font-size: 18px; display: flex; align-items: center; justify-content: center; width: 45px; height: 45px; }
+        .attach-btn:hover { background: #5a6268; }
         .bot-meta { background: #d1ecf1; color: #0c5460; align-self: flex-start; border-bottom-left-radius: 4px; font-size: 13px; padding: 8px 14px; margin-top: -8px; }
         
         /* Invoice display styling */
@@ -47,16 +50,16 @@
 <body>
 
     <h1>Chat with Files (Local GPU)</h1>
-
-    <div id="file-area">
-        <input type="file" id="fileInput" accept=".pdf,image/*">
-        <button onclick="uploadFile()">Process File</button>
-        <div id="status">Select a PDF or Image to begin.</div>
-    </div>
+    <a href="/orders.html"
+        style="display: block; text-align: center; margin-bottom: 20px; color: #007bff; text-decoration: none; font-weight: 500;">View
+        Order History</a>
 
     <div id="chat-container">
         <div id="chat-box"></div>
+        <div id="status"></div>
         <div class="controls">
+            <input type="file" id="fileInput" accept=".pdf,image/*" style="display: none;" onchange="handleFileSelect()">
+            <button class="attach-btn" onclick="triggerFileUpload()" title="Attach Invoice">📎</button>
             <input type="text" id="userInput" placeholder="Ask about the file..." onkeypress="handleEnter(event)">
             <button onclick="sendMessage()" id="sendBtn">Send</button>
         </div>
@@ -67,28 +70,31 @@
         let isImageMode = false;
         let storedBase64 = null; 
 
-        async function uploadFile() {
+                function triggerFileUpload() {
+                    document.getElementById('fileInput').click();
+                }
+
+                async function handleFileSelect() {
             const fileInput = document.getElementById('fileInput');
-            console.log('File input element:', fileInput);
-            console.log('File input files:', fileInput.files);
-            console.log('Files length:', fileInput.files.length);
-            
-            const file = fileInput.files[0];
-            console.log('Selected file:', file);
-            
-            const statusEl = document.getElementById('status');
-            
-            if (!file || !fileInput.files.length) {
-                console.error('No file selected - file:', file, 'files.length:', fileInput.files.length);
-                statusEl.innerText = "Please select a file first.";
-                statusEl.className = "error";
-                return;
+                if (fileInput.files.length > 0) {
+                    const uploadSuccess = await uploadFile();
+                    if (uploadSuccess) {
+                        await sendMessage("Analyze this invoice");
+                    }
+                }
             }
 
+                async function uploadFile() {
+                    const fileInput = document.getElementById('fileInput');
+            const statusEl = document.getElementById('status');
+            
+                if (!fileInput.files.length) return false;
+
+                const file = fileInput.files[0];
             const formData = new FormData();
             formData.append('file', file);
             
-            statusEl.innerText = "Processing file on server...";
+                statusEl.innerText = "Uploading & Analyzing " + file.name + "...";
             statusEl.className = "loading";
 
             try {
@@ -97,34 +103,29 @@
                 
                 if (data.success) {
                     currentFileId = data.fileId;
-                    console.log('✅ File uploaded successfully! currentFileId:', currentFileId);
-                    console.log('File type:', data.fileType);
-                    
                     isImageMode = (data.fileType === 'image');
                     storedBase64 = data.imageBase64; 
                     
-                    statusEl.innerText = isImageMode 
-                        ? "Image loaded! The model can now 'see' it." 
-                        : "PDF Parsed! Text added to model context.";
-                    statusEl.className = "success";
-                    
-                    document.getElementById('chat-box').innerHTML = ''; // Clear previous chat
+                    statusEl.innerText = ""; // Clear status on success as chat will show result
+                    document.getElementById('chat-box').innerHTML = '';
+                    return true;
                 } else {
-                    console.error('❌ Upload response was not successful:', data);
+                    statusEl.innerText = "Upload failed.";
+                    statusEl.className = "error";
+                    return false;
                 }
             } catch (err) {
                 console.error(err);
-                statusEl.innerText = "Upload failed. Check server console.";
+                statusEl.innerText = "Upload failed. Check console.";
                 statusEl.className = "error";
+                return false;
             }
         }
 
-        async function sendMessage() {
+                    async function sendMessage(textOverride = null) {
             const input = document.getElementById('userInput');
             const btn = document.getElementById('sendBtn');
-            const text = input.value.trim();
-            
-            console.log('sendMessage called - text:', text, 'currentFileId:', currentFileId);
+                    const text = textOverride || input.value.trim();
             
             if (!text) return;
             if (!currentFileId) {

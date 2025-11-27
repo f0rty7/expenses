@@ -7,6 +7,7 @@ const OpenAI = require('openai');
 const cors = require('cors');
 const { z } = require('zod');
 const { zodResponseFormat } = require('openai/helpers/zod');
+const mongoose = require('mongoose');
 
 const app = express();
 const upload = multer({ dest: 'uploads/' });
@@ -16,6 +17,26 @@ const openai = new OpenAI({
     baseURL: process.env.LOCAL_LLM_URL, 
     apiKey: process.env.OPENAI_API_KEY
 });
+
+// Connect to MongoDB
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/invoice_db')
+    .then(() => console.log('✅ Connected to MongoDB'))
+    .catch(err => console.error('❌ MongoDB Connection Error:', err));
+
+// Define Mongoose Schema
+const OrderSchema = new mongoose.Schema({
+    platform: String,
+    date_ordered: String, // Keeping as String to match Zod schema, or could parse to Date
+    total_amount: Number,
+    order_id: { type: String, unique: true },
+    items: [{
+        name: String,
+        amount: Number,
+        category: String
+    }]
+}, { timestamps: true });
+
+const Order = mongoose.model('Order', OrderSchema);
 
 app.use(express.json());
 app.use(express.static('public'));
@@ -29,6 +50,7 @@ const ResponseSchema = z.object({
     platform: z.string().describe("The delivery platform name: zepto, swiggy instamart, or blinkit"),
     date_ordered: z.string().describe("Order date in ISO 8601 format (YYYY-MM-DDTHH:mm:ss)"),
     total_amount: z.number().describe("Grand total amount of the order"),
+    order_id: z.string().describe("Unique order identifier like order number, order id, etc."),
     items: z.array(
         z.object({
             name: z.string().describe("Item name and description"),
@@ -46,7 +68,7 @@ function categorizeItem(itemName) {
     const categories = [
         // 1. Groceries & Vegetables
         {
-            regex: /\b(onion|potato|tomato|ginger|garlic|chilli|lemon|coriander|spinach|palak|carrot|cauliflower|cabbage|cucumber|capsicum|gourd|okra|bhindi|brinjal|mushroom|peas|beans|vegetable|vegetables|fresh produce|rice|dal|pulse|lady finger|methi|fenugreek|idli|dosa|batter|lentil|flour|atta|sooji|besan|maida|sugar|salt|jaggery|poha|grain|grains|oil|ghee)\b/i,
+            regex: /\b(onion|leaves|leaf|potato|tomato|ginger|garlic|chilli|lemon|coriander|spinach|palak|carrot|cauliflower|cabbage|cucumber|capsicum|gourd|okra|bhindi|brinjal|mushroom|peas|beans|vegetable|vegetables|fresh produce|rice|dal|pulse|lady finger|methi|fenugreek|idli|dosa|batter|lentil|flour|atta|sooji|besan|maida|sugar|salt|jaggery|poha|grain|grains|oil|ghee|groundnut|peanut)\b/i,
             category: 'Groceries'
         },
         
@@ -207,6 +229,22 @@ app.post('/chat', async (req, res) => {
             }
         }
         
+        // Save/Update in MongoDB
+        try {
+            if (structuredAnswer.order_id) {
+                const order = await Order.findOneAndUpdate(
+                    { order_id: structuredAnswer.order_id },
+                    structuredAnswer,
+                    { upsert: true, new: true }
+                );
+                console.log("✅ Order saved/updated in MongoDB:", order.order_id);
+            } else {
+                console.warn("⚠️ No order_id found, skipping MongoDB save.");
+            }
+        } catch (dbError) {
+            console.error("❌ MongoDB Error:", dbError);
+        }
+        
         // Add Bot Answer to History (store the full structured response)
         chatHistory[fileId].push({ 
             role: "assistant", 
@@ -220,6 +258,16 @@ app.post('/chat', async (req, res) => {
     } catch (error) {
         console.error("Local Inference Error:", error);
         res.status(500).json({ error: "Failed to get response from local model. Check console." });
+    }
+});
+
+app.get('/orders', async (req, res) => {
+    try {
+        const orders = await Order.find().sort({ createdAt: -1 });
+        res.json(orders);
+    } catch (error) {
+        console.error("Error fetching orders:", error);
+        res.status(500).json({ error: "Failed to fetch orders" });
     }
 });
 
