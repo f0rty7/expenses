@@ -20,8 +20,8 @@ const openai = new OpenAI({
 
 // Connect to MongoDB
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/invoice_db')
-    .then(() => console.log('✅ Connected to MongoDB'))
-    .catch(err => console.error('❌ MongoDB Connection Error:', err));
+.then(() => console.log('✅ Connected to MongoDB'))
+.catch(err => console.error('❌ MongoDB Connection Error:', err));
 
 // Define Mongoose Schema
 const OrderSchema = new mongoose.Schema({
@@ -33,7 +33,8 @@ const OrderSchema = new mongoose.Schema({
         name: String,
         amount: Number,
         category: String
-    }]
+    }],
+    added_by: String
 }, { timestamps: true });
 
 const Order = mongoose.model('Order', OrderSchema);
@@ -54,10 +55,11 @@ const ResponseSchema = z.object({
     items: z.array(
         z.object({
             name: z.string().describe("Item name and description"),
-            amount: z.number().describe("Total amount for this item"),
+            amount: z.number().describe("Total amount paid for this item not the product rate"),
             category: z.string().describe("Item category based on product type")
         })
-    ).describe("List of all items in the order")
+    ).describe("List of all items in the order"),
+    added_by: z.string().describe("User who uploaded the invoice")
 });
 
 // Dynamic categorization function - customize this to your needs
@@ -68,7 +70,7 @@ function categorizeItem(itemName) {
     const categories = [
         // 1. Groceries & Vegetables
         {
-            regex: /\b(onion|leaves|leaf|potato|tomato|ginger|garlic|chilli|lemon|coriander|spinach|palak|carrot|cauliflower|cabbage|cucumber|capsicum|gourd|okra|bhindi|brinjal|mushroom|peas|beans|vegetable|vegetables|fresh produce|rice|dal|pulse|lady finger|methi|fenugreek|idli|dosa|batter|lentil|flour|atta|sooji|besan|maida|sugar|salt|jaggery|poha|grain|grains|oil|ghee|groundnut|peanut)\b/i,
+            regex: /\b(onion|beetroot|leaves|leaf|potato|tomato|ginger|garlic|chilli|lemon|coriander|spinach|palak|carrot|cauliflower|cabbage|cucumber|capsicum|gourd|okra|bhindi|brinjal|mushroom|peas|beans|vegetable|vegetables|fresh produce|rice|dal|pulse|lady finger|methi|fenugreek|idli|dosa|batter|lentil|flour|atta|sooji|besan|maida|sugar|salt|jaggery|poha|grain|grains|oil|ghee|groundnut|peanut)\b/i,
             category: 'Groceries'
         },
         
@@ -92,7 +94,7 @@ function categorizeItem(itemName) {
         
         // 5. Tobacco Products (with brand names / common cigarettes in India)
         {
-            regex: /\b(cigarette|tobacco|cigar|vape|hookah|pan|paan|supari|chewing tobacco|rolling paper|lighter|smoke|\bGold\s*Flake\b|\bWills\s*(?:Classic|Navy\s*Cut)\b|\bClassic\b|\bNavy\s*Cut\b|\bFour\s*Square\b|\bBenson\s*&\s*Hedges\b|\bMarlboro\b|\bBristol\b|\bInsignia\b|\bPlayers\b|\bScissors\b|\bCapstan\b|\bBerkeley\b|\bRed\s*&\s*White\b)\b/i,
+            regex: /\b(cigarette|tobacco|cigar|vape|hookah|pan|paan|supari|stellar define|chewing tobacco|rolling paper|lighter|smoke|\bGold\s*Flake\b|\bWills\s*(?:Classic|Navy\s*Cut)\b|\bClassic\b|\bNavy\s*Cut\b|\bFour\s*Square\b|\bBenson\s*&\s*Hedges\b|\bMarlboro\b|\bBristol\b|\bInsignia\b|\bPlayers\b|\bScissors\b|\bCapstan\b|\bBerkeley\b|\bRed\s*&\s*White\b)\b/i,
             category: 'Tobacco'
         },        
         // 6. Savories | Sweet tooth
@@ -140,6 +142,8 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             const dataBuffer = fs.readFileSync(file.path);
             const data = await pdf(dataBuffer);
             extractedText = data.text;
+            console.log('extracted text\n', extractedText)
+            console.log(`Extracted ${extractedText.length} characters from PDF using PDFLoader`);
         } 
         // 2. Handle Images (Convert to Base64)
         else if (file.mimetype.startsWith('image/')) {
@@ -176,7 +180,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
 
 app.post('/chat', async (req, res) => {
     try {
-        const { message, fileId, isImage, imageBase64 } = req.body;
+        const { message, fileId, isImage, imageBase64, added_by } = req.body;
         
         if (!chatHistory[fileId]) {
             return res.status(404).json({ error: "Session expired or file not found" });
@@ -206,12 +210,17 @@ app.post('/chat', async (req, res) => {
         const completion = await openai.beta.chat.completions.parse({
             model: process.env.LOCAL_MODEL_NAME,
             messages: chatHistory[fileId],
-            temperature: 0.2,
+            temperature: 0,
             response_format: zodResponseFormat(ResponseSchema, "structured_response"),
         });
         
         const structuredAnswer = completion.choices[0].message.parsed;
-        console.log("Structured Response received:", structuredAnswer);
+        // console.log("Structured Response received:", structuredAnswer);
+        
+        // Add the user name from request body to the structured response
+        if (added_by) {
+            structuredAnswer.added_by = added_by;
+        }
         
         // Apply custom categorization to each item
         if (structuredAnswer.items && structuredAnswer.items.length > 0) {

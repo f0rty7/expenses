@@ -3,35 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Local GPU File Chat</title>
+    <title>428 Expenses Tracker</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #333; }
         h1 { text-align: center; color: #2c3e50; }
-        #chat-container { border: 1px solid #ddd; height: 500px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        #chat-box { flex-grow: 1; overflow-y: auto; padding: 20px; background: #f9f9f9; display: flex; flex-direction: column; gap: 12px; }
-        .message { padding: 12px 18px; border-radius: 18px; max-width: 80%; line-height: 1.5; font-size: 15px; }
-        .user { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
-        .bot { background: #e9ecef; color: #333; align-self: flex-start; border-bottom-left-radius: 4px; }
-        .controls { padding: 15px; background: #fff; border-top: 1px solid #ddd; display: flex; gap: 10px; }
-        input[type="text"] { flex-grow: 1; padding: 12px; border: 1px solid #ccc; border-radius: 25px; outline: none; transition: border 0.2s; }
-        input[type="text"]:focus { border-color: #007bff; }
-        button { padding: 10px 24px; background: #007bff; color: white; border: none; border-radius: 25px; cursor: pointer; font-weight: bold; transition: background 0.2s; }
-        button:hover { background: #0056b3; }
-        button:disabled { background: #ccc; cursor: default; }
         
-        #file-area { background: #f1f3f4; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 2px dashed #ccc; text-align: center; transition: background 0.2s; }
-        #file-area:hover { background: #e8eaed; border-color: #999; }
-        #status { margin-top: 10px; font-weight: 500; font-size: 0.9em; min-height: 1.2em; text-align: center; }
-        .success { color: green; } .error { color: red; } .loading { color: #007bff; }
+        /* Main Content */
+        #mainContent { margin-top: 30px; }
         
-        /* Chat controls styling */
-        .controls { padding: 15px; background: #fff; border-top: 1px solid #ddd; display: flex; gap: 10px; align-items: center; }
-        .attach-btn { background: #6c757d; padding: 10px 15px; border-radius: 50%; font-size: 18px; display: flex; align-items: center; justify-content: center; width: 45px; height: 45px; }
-        .attach-btn:hover { background: #5a6268; }
-        .bot-meta { background: #d1ecf1; color: #0c5460; align-self: flex-start; border-bottom-left-radius: 4px; font-size: 13px; padding: 8px 14px; margin-top: -8px; }
+        /* Upload Section */
+        .upload-section { text-align: center; padding: 60px 20px; background: #f9f9f9; border-radius: 12px; border: 2px dashed #ccc; margin-bottom: 30px; }
+        .upload-btn { padding: 15px 40px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 30px; cursor: pointer; font-size: 18px; font-weight: bold; transition: transform 0.2s, box-shadow 0.2s; }
+        .upload-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4); }
+        .upload-hint { margin-top: 15px; color: #6c757d; font-size: 14px; }
         
-        /* Invoice display styling */
-        .invoice-container { background: white; border-radius: 8px; padding: 20px; margin: 10px 0; border: 1px solid #dee2e6; }
+        /* Loader */
+        .loader-container { text-align: center; padding: 60px 20px; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #667eea; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; margin: 0 auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .loader-text { margin-top: 20px; color: #667eea; font-size: 16px; font-weight: 500; }
+        .hidden { display: none !important; }
+        
+        /* Invoice Display */
+        .invoice-container { background: white; border-radius: 8px; padding: 20px; margin: 10px 0; border: 1px solid #dee2e6; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         .invoice-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 2px solid #dee2e6; }
         .platform-badge { display: inline-block; padding: 6px 16px; border-radius: 20px; font-weight: bold; font-size: 14px; text-transform: uppercase; }
         .platform-zepto { background: #e91e63; color: white; }
@@ -45,160 +39,239 @@
         .items-table td { padding: 10px; border-bottom: 1px solid #dee2e6; }
         .items-table tr:hover { background: #f8f9fa; }
         .category-tag { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; color: white; }
+        
+        /* User Name Modal Styles */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(4px); }
+        .modal-content { background: white; padding: 30px 40px; border-radius: 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3); max-width: 400px; width: 90%; animation: modalSlideIn 0.3s ease; }
+        @keyframes modalSlideIn { from { transform: translateY(-30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .modal-content h2 { margin: 0 0 10px; color: #2c3e50; font-size: 24px; }
+        .modal-content p { margin: 0 0 20px; color: #6c757d; font-size: 14px; }
+        .modal-content input { width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 16px; outline: none; transition: border 0.2s; box-sizing: border-box; }
+        .modal-content input:focus { border-color: #007bff; }
+        .modal-content button { width: 100%; margin-top: 20px; padding: 12px; background: #007bff; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        .modal-content button:hover { background: #0056b3; }
+        .modal-content button:disabled { background: #ccc; cursor: not-allowed; }
+        
+        /* User Badge Styles */
+        .user-badge { display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 8px 16px; border-radius: 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 15px; }
+        .user-badge:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4); }
+        .user-badge-icon { font-size: 16px; }
+        
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            body { margin: 1rem auto; padding: 0 0.5rem; }
+            h1 { font-size: 24px; margin-bottom: 20px; }
+            
+            .upload-section { padding: 40px 15px; }
+            .upload-btn { font-size: 16px; padding: 12px 30px; }
+            
+            .modal-content { padding: 20px 25px; width: 95%; max-width: none; }
+            .modal-content h2 { font-size: 20px; }
+            .modal-content input { font-size: 16px; padding: 10px 14px; }
+            .modal-content button { font-size: 15px; padding: 11px; }
+            
+            .user-badge { font-size: 13px; padding: 6px 14px; }
+            
+            .invoice-container { padding: 15px; margin: 8px 0; }
+            .invoice-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .invoice-total { text-align: left; font-size: 20px; }
+            .platform-badge { font-size: 11px; padding: 5px 12px; }
+            
+            .items-table { font-size: 13px; }
+            .items-table th, .items-table td { padding: 8px; }
+            .category-tag { font-size: 10px; padding: 2px 8px; }
+        }
+        
+        @media (max-width: 480px) {
+            h1 { font-size: 20px; }
+            .upload-section { padding: 30px 10px; }
+            .upload-btn { font-size: 15px; padding: 10px 25px; }
+            
+            .modal-content { padding: 15px 20px; }
+            .modal-content h2 { font-size: 18px; }
+            
+            .invoice-total { font-size: 18px; }
+            .items-table { font-size: 12px; }
+            .items-table th, .items-table td { padding: 6px; }
+        }
     </style>
 </head>
 <body>
+    <!-- User Name Modal -->
+    <div id="userModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h2>👋 Welcome!</h2>
+            <p>Please enter your name to track who uploaded each invoice.</p>
+            <input type="text" id="userName" placeholder="Your Name" autocomplete="name">
+            <button onclick="saveUserName()">Continue</button>
+        </div>
+    </div>
 
-    <h1>Chat with Files (Local GPU)</h1>
+    <h1>428 Expenses Tracker</h1>
+    
+    <!-- User Badge -->
+    <div style="text-align: center;">
+        <div id="userBadge" class="user-badge hidden" onclick="changeUserName()">
+            <span class="user-badge-icon">👤</span>
+            <span id="userNameDisplay"></span>
+            <span style="font-size: 12px; opacity: 0.8;">✎</span>
+        </div>
+    </div>
+    
     <a href="/orders.html"
         style="display: block; text-align: center; margin-bottom: 20px; color: #007bff; text-decoration: none; font-weight: 500;">View
         Order History</a>
 
-    <div id="chat-container">
-        <div id="chat-box"></div>
-        <div id="status"></div>
-        <div class="controls">
-            <input type="file" id="fileInput" accept=".pdf,image/*" style="display: none;" onchange="handleFileSelect()">
-            <button class="attach-btn" onclick="triggerFileUpload()" title="Attach Invoice">📎</button>
-            <input type="text" id="userInput" placeholder="Ask about the file..." onkeypress="handleEnter(event)">
-            <button onclick="sendMessage()" id="sendBtn">Send</button>
+    <!-- Main Content Area -->
+    <div id="mainContent">
+        <!-- Upload Section -->
+        <div id="uploadSection" class="upload-section">
+            <input type="file" id="fileInput" accept=".pdf,image/*" style="display: none;" onchange="handleFileUpload()">
+            <button class="upload-btn" onclick="triggerFileUpload()">
+                📎 Upload Expense Invoice
+            </button>
+            <p class="upload-hint">Upload a PDF or image of your expense receipt</p>
         </div>
+
+        <!-- Loader -->
+        <div id="loader" class="loader-container hidden">
+            <div class="loader"></div>
+            <p class="loader-text">Analyzing invoice...</p>
+        </div>
+
+        <!-- Invoice Display -->
+        <div id="invoiceDisplay"></div>
     </div>
 
     <script>
-        let currentFileId = null;
-        let isImageMode = false;
-        let storedBase64 = null; 
+        let currentUserName = null;
 
-                function triggerFileUpload() {
-                    document.getElementById('fileInput').click();
-                }
-
-                async function handleFileSelect() {
-            const fileInput = document.getElementById('fileInput');
-                if (fileInput.files.length > 0) {
-                    const uploadSuccess = await uploadFile();
-                    if (uploadSuccess) {
-                        await sendMessage("Analyze this invoice");
-                    }
-                }
+        // Check for user name on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedName = localStorage.getItem('userName');
+            if (savedName) {
+                currentUserName = savedName;
+                updateUserBadge(savedName);
+            } else {
+                showUserModal();
             }
+        });
 
-                async function uploadFile() {
-                    const fileInput = document.getElementById('fileInput');
-            const statusEl = document.getElementById('status');
-            
-                if (!fileInput.files.length) return false;
-
-                const file = fileInput.files[0];
-            const formData = new FormData();
-            formData.append('file', file);
-            
-                statusEl.innerText = "Uploading & Analyzing " + file.name + "...";
-            statusEl.className = "loading";
-
-            try {
-                const res = await fetch('/upload', { method: 'POST', body: formData });
-                const data = await res.json();
-                
-                if (data.success) {
-                    currentFileId = data.fileId;
-                    isImageMode = (data.fileType === 'image');
-                    storedBase64 = data.imageBase64; 
-                    
-                    statusEl.innerText = ""; // Clear status on success as chat will show result
-                    document.getElementById('chat-box').innerHTML = '';
-                    return true;
-                } else {
-                    statusEl.innerText = "Upload failed.";
-                    statusEl.className = "error";
-                    return false;
-                }
-            } catch (err) {
-                console.error(err);
-                statusEl.innerText = "Upload failed. Check console.";
-                statusEl.className = "error";
-                return false;
-            }
+        function showUserModal() {
+            document.getElementById('userModal').classList.remove('hidden');
+            document.getElementById('userName').focus();
         }
 
-                    async function sendMessage(textOverride = null) {
-            const input = document.getElementById('userInput');
-            const btn = document.getElementById('sendBtn');
-                    const text = textOverride || input.value.trim();
+        function saveUserName() {
+            const nameInput = document.getElementById('userName');
+            const name = nameInput.value.trim();
             
-            if (!text) return;
-            if (!currentFileId) {
-                console.error('❌ No currentFileId set! User must upload a file first.');
-                return alert("Please upload a file first.");
+            if (!name) {
+                nameInput.style.borderColor = '#dc3545';
+                nameInput.placeholder = 'Name cannot be empty';
+                return;
             }
-
-            addMessage(text, 'user');
-            input.value = '';
-            btn.disabled = true;
             
-            const loadingMsg = addMessage("Thinking...", 'bot');
+            localStorage.setItem('userName', name);
+            currentUserName = name;
+            updateUserBadge(name);
+            document.getElementById('userModal').classList.add('hidden');
+            nameInput.value = '';
+        }
+
+        function updateUserBadge(name) {
+            document.getElementById('userNameDisplay').textContent = name;
+            document.getElementById('userBadge').classList.remove('hidden');
+        }
+
+        function changeUserName() {
+            showUserModal();
+            const nameInput = document.getElementById('userName');
+            nameInput.value = currentUserName;
+            setTimeout(() => nameInput.select(), 100);
+        }
+
+        // Allow Enter key to submit in modal
+        document.getElementById('userName').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') saveUserName();
+        });
+
+        function triggerFileUpload() {
+            document.getElementById('fileInput').click();
+        }
+
+        async function handleFileUpload() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files.length) return;
+
+            const file = fileInput.files[0];
+            
+            // Show loader, hide upload section
+            document.getElementById('uploadSection').classList.add('hidden');
+            document.getElementById('loader').classList.remove('hidden');
+            document.getElementById('invoiceDisplay').innerHTML = '';
 
             try {
-                const payload = { 
-                    message: text, 
-                    fileId: currentFileId,
-                    isImage: isImageMode,
-                    // Optimization: Send base64 only if needed. 
-                    // For stateless APIs, we usually need to send it every time or store it in history server-side.
-                    // Our server history handles the previous turns, but vision usually needs the image in the current message if it's new.
-                    imageBase64: isImageMode ? storedBase64 : null 
-                };
+                // Upload file
+                const formData = new FormData();
+                formData.append('file', file);
+                
+                const uploadRes = await fetch('/upload', { method: 'POST', body: formData });
+                const uploadData = await uploadRes.json();
+                
+                if (!uploadData.success) {
+                    throw new Error('Upload failed');
+                }
 
-                const res = await fetch('/chat', {
+                const fileId = uploadData.fileId;
+                const isImage = uploadData.fileType === 'image';
+                const imageBase64 = uploadData.imageBase64;
+
+                // Analyze invoice
+                const analyzeRes = await fetch('/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({
+                        message: 'Analyze this invoice',
+                        fileId: fileId,
+                        isImage: isImage,
+                        imageBase64: isImage ? imageBase64 : null,
+                        added_by: currentUserName
+                    })
                 });
 
-                const data = await res.json();
+                const analyzeData = await analyzeRes.json();
                 
-                loadingMsg.remove();
-                btn.disabled = false;
-                
-                if (data.error) {
-                    addMessage("Error: " + data.error, 'bot');
-                } else if (data.invoice) {
-                    // Display invoice data
-                    displayInvoice(data.invoice);
-                } else {
-                    addMessage("No data received", 'bot');
+                if (analyzeData.error) {
+                    throw new Error(analyzeData.error);
                 }
 
-                // Clear base64 after first send so we don't spam bandwidth? 
-                // In this simple demo, we keep sending it if the server logic requires it, 
-                // but our server stores history, so subsequent text-only turns usually work fine 
-                // depending on how the specific Local VLM handles history.
-                if (isImageMode) storedBase64 = null; 
+                // Display invoice
+                displayInvoice(analyzeData.invoice);
+                
+                // Hide loader, show upload section again
+                document.getElementById('loader').classList.add('hidden');
+                document.getElementById('uploadSection').classList.remove('hidden');
+                
+                // Reset file input
+                fileInput.value = '';
 
             } catch (err) {
-                loadingMsg.innerText = "Error connecting to local model.";
-                btn.disabled = false;
+                console.error(err);
+                document.getElementById('loader').classList.add('hidden');
+                document.getElementById('uploadSection').classList.remove('hidden');
+                document.getElementById('invoiceDisplay').innerHTML = `
+                    <div style="text-align: center; padding: 40px; color: #dc3545;">
+                        <h3>❌ Error</h3>
+                        <p>${err.message || 'Failed to process invoice. Please try again.'}</p>
+                    </div>
+                `;
+                fileInput.value = '';
             }
         }
 
-        function addMessage(text, sender) {
-            const box = document.getElementById('chat-box');
-            const div = document.createElement('div');
-            div.className = `message ${sender}`;
-            
-            // Basic formatting for bold text
-            const formatted = text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
-            div.innerHTML = formatted;
-            
-            box.appendChild(div);
-            box.scrollTop = box.scrollHeight;
-            return div;
-        }
-        
         // Generate consistent color for category names
         function getCategoryColor(category) {
-            // Predefined colors for common categories
             const colorMap = {
                 'Staples': '#ff9800',
                 'Vegetables': '#4caf50',
@@ -211,21 +284,19 @@
                 'Bakery & Ready': '#ffc107',
                 'Spices & Seasoning': '#795548',
                 'Tobacco': '#607d8b',
+                'Groceries': '#ff9800',
+                'Snacks & Munchies': '#ff5722',
+                'Savories | Sweet Tooth': '#e91e63',
+                'Others': '#9e9e9e',
                 'Other': '#9e9e9e'
             };
             
-            // Return predefined color if available
-            if (colorMap[category]) {
-                return colorMap[category];
-            }
+            if (colorMap[category]) return colorMap[category];
             
-            // Generate color from category string for unknown categories
             let hash = 0;
             for (let i = 0; i < category.length; i++) {
                 hash = category.charCodeAt(i) + ((hash << 5) - hash);
             }
-            
-            // Convert to hex color (vibrant colors)
             const hue = hash % 360;
             return `hsl(${hue}, 65%, 45%)`;
         }
@@ -233,9 +304,9 @@
         function displayInvoice(invoice) {
             console.log('📄 Invoice Data:', invoice);
             
-            const box = document.getElementById('chat-box');
-            const container = document.createElement('div');
-            container.className = 'invoice-container';
+            const container = document.getElementById('invoiceDisplay');
+            const invoiceCard = document.createElement('div');
+            invoiceCard.className = 'invoice-container';
             
             // Determine platform class
             const platformLower = invoice.platform.toLowerCase();
@@ -244,14 +315,12 @@
             else if (platformLower.includes('swiggy')) platformClass = 'platform-swiggy';
             else if (platformLower.includes('blinkit')) platformClass = 'platform-blinkit';
             
-            // Format date - handle both ISO and DD-MM-YYYY formats
+            // Format date
             let formattedDate = 'Date not available';
             try {
                 let dateObj;
-                // Check if date is in DD-MM-YYYY format
                 if (invoice.date_ordered.includes('-') && invoice.date_ordered.split('-')[0].length <= 2) {
                     const parts = invoice.date_ordered.split('-');
-                    // Convert DD-MM-YYYY to YYYY-MM-DD for proper parsing
                     dateObj = new Date(`${parts[2]}-${parts[1]}-${parts[0]}`);
                 } else {
                     dateObj = new Date(invoice.date_ordered);
@@ -298,10 +367,10 @@
                     html += `
                         <tr>
                             <td>${item.name}</td>
-                            <td style=\"text-align: center;\">
-                                <span class=\"category-tag\" style=\"background-color: ${categoryColor};\">${item.category}</span>
+                            <td style="text-align: center;">
+                                <span class="category-tag" style="background-color: ${categoryColor};">${item.category}</span>
                             </td>
-                            <td style=\"text-align: right;\">\u20b9${item.amount.toFixed(2)}</td>
+                            <td style="text-align: right;">₹${item.amount.toFixed(2)}</td>
                         </tr>
                     `;
                 });
@@ -312,12 +381,9 @@
                 `;
             }
             
-            container.innerHTML = html;
-            box.appendChild(container);
-            box.scrollTop = box.scrollHeight;
+            invoiceCard.innerHTML = html;
+            container.appendChild(invoiceCard);
         }
-
-        function handleEnter(e) { if(e.key === 'Enter') sendMessage(); }
     </script>
 </body>
 </html>
